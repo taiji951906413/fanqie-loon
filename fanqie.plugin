@@ -3,26 +3,24 @@
 #!system=ios
 
 # ============================================================
-# v2 说明：脚本不再需要「切模式」
+# v3 更新（2026-12-30）：
+#   1. 补拦字节 2026-12 新上的 -lf 集群：
+#        ads3/5-normal-lf.zijieapi.com
+#        mon11-misc-lf / log0-applog-lf / log3/5-applog-lf / rtlog3/5-applog-lf .fqnovel.com
+#   2. 修正 [MITM]：Loon 插件不需要 Surge 的 %APPEND% 前缀，
+#      写了反而会被当成字面量主机名，导致 *.fqnovel.com 根本没进 MITM。
+#   3. 放宽 [Script] 正则：兼容 api5-normal-lf、imapi5-oth-lf 这类带数字/后缀的主机。
 #
-#   Loon 里的远程脚本是只读的（能看、能刷新，改不了内容，
-#   改了下次拉取也会被覆盖），所以原来那套「把 MODE 改成 log」
-#   在手机上根本执行不了。
+# 注意：以下 -lf 主机属于业务/安全链路，不要 REJECT：
+#   api5-normal-lf.fqnovel.com           主 API
+#   api5-normal-sinfonlinec.fqnovel.com  主 API
+#   frontier100-toutiao-lf.fqnovel.com   长连接/推送
+#   mssdk3-normal-lf.zijieapi.com        安全风控 SDK
+#   imapi5-oth-lf.zijieapi.com           IM
+#   polaris5-normal-lf.zijieapi.com      配置/AB
 #
-#   现在脚本默认同时做两件事：
-#     1) 过滤 —— 删掉带广告标记的条目（常开）
-#     2) 打日志 —— 每遇到一个「没见过」的接口结构就打一次
-#   所以你在手机上什么都不用改，滑十几屏，回来看脚本日志即可。
-#
-# 用法：
-#   1. Loon → 配置 → 插件 → 右上角 + → 粘贴本文件的在线地址
-#   2. 先只开档位 A，跑两天确认没影响功能，再开 B
-#   https://raw.githubusercontent.com/taiji951906413/fanqie-loon/refs/heads/main/fanqie_ad_filter.js
-# 换地址只需改下面 [Script] 那行的 script-path= 部分。
-#
-# 想临时关掉过滤（排查问题用）：直接在本行末尾加 , argument="MODE=off"
-# 想强制每次都打日志（深挖字段用）：加 , argument="MODE=log"
-#   —— 前提是你能改插件文本；改不了就直接禁用整个插件。
+# 如果开启 MITM 后 App 出现白屏/一直转圈，先把 [MITM] 里的 *.fqnovel.com 删掉，
+# 只保留域名拦截（[Rule] 部分不受影响）。
 # ============================================================
 
 [Rule]
@@ -34,12 +32,26 @@ DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com,REJECT
 DOMAIN-SUFFIX,pglstatp-toutiao.com,REJECT
 DOMAIN-SUFFIX,oceanengine.com,REJECT
 
+# 字节的 ads 接口：旧集群 + 2026-12 新上的 -lf 集群
+DOMAIN,ads3-normal.zijieapi.com,REJECT
+DOMAIN,ads5-normal.zijieapi.com,REJECT
+DOMAIN,ads3-normal-lf.zijieapi.com,REJECT
+DOMAIN,ads5-normal-lf.zijieapi.com,REJECT
+
 # ---------- 档位 B：埋点与监控（安全，只是少上报） ----------
 DOMAIN-SUFFIX,mon.snssdk.com,REJECT
 DOMAIN-SUFFIX,mcs.snssdk.com,REJECT
 DOMAIN-SUFFIX,apm.snssdk.com,REJECT
 DOMAIN-SUFFIX,toblog.snssdk.com,REJECT
 DOMAIN-SUFFIX,dig.bdurl.net,REJECT
+
+# -lf 集群的埋点/监控（旧规则只写了不带 -lf 的主机）
+DOMAIN-SUFFIX,mon11-misc-lf.fqnovel.com,REJECT
+DOMAIN-SUFFIX,log0-applog-lf.fqnovel.com,REJECT
+DOMAIN-SUFFIX,log3-applog-lf.fqnovel.com,REJECT
+DOMAIN-SUFFIX,log5-applog-lf.fqnovel.com,REJECT
+DOMAIN-SUFFIX,rtlog3-applog-lf.fqnovel.com,REJECT
+DOMAIN-SUFFIX,rtlog5-applog-lf.fqnovel.com,REJECT
 
 # ---------- 档位 C：有风险，默认注释掉 ----------
 # log.snssdk.com 是 AppLog 主通道，部分版本的登录/风控也复用；
@@ -49,19 +61,22 @@ DOMAIN-SUFFIX,dig.bdurl.net,REJECT
 
 # 注意：绝对不要 REJECT 下面这几个，否则 App 直接不可用
 #   api5-normal-sinfonlinea.fqnovel.com   （主 API）
+#   api5-normal-lf.fqnovel.com            （主 API）
+#   api5-normal-sinfonlinec.fqnovel.com   （主 API）
 #   reading.snssdk.com                    （H5 页面/接口）
 #   api.fqnovel.com
 #   lf3-reading.fqnovelpic.com            （封面/插图 CDN）
-
+#   frontier100-toutiao-lf.fqnovel.com    （长连接/推送）
 
 [Script]
 
 # 信息流广告过滤 + 结构日志。远程脚本，Loon 首次自动下载并缓存。
 # 脚本里做了「结构签名去重」，同一个接口结构只打一次日志，不会刷屏。
-http-response ^https?://(?:api\d*-normal-[a-z0-9]+\.fqnovel\.com|api\.fqnovel\.com|reading\.snssdk\.com|imapi-oth\.zijieapi\.com)/ script-path=https://raw.githubusercontent.com/taiji951906413/fanqie-loon/refs/heads/main/fanqie_ad_filter.js, requires-body=true, max-size=0, timeout=30
-
+# 正则已兼容 api5-normal-lf / api5-normal-sinfonlinec / imapi5-oth-lf 这类主机。
+http-response ^https?://(?:api\d*-normal-[a-z0-9-]+\.fqnovel\.com|api\.fqnovel\.com|reading\.snssdk\.com|imapi\d*-oth(?:-[a-z0-9]+)?\.zijieapi\.com)/ script-path=https://raw.githubusercontent.com/taiji951906413/fanqie-loon/refs/heads/main/fanqie_ad_filter.js, requires-body=true, max-size=0, timeout=30
 
 [MITM]
 
-# 只对接口域名做 MITM，不碰图片/CDN，省电省流量
-hostname = %APPEND% *.fqnovel.com, *.snssdk.com, *.zijieapi.com
+# 只对接口域名做 MITM，不碰图片/CDN，省电省流量。
+# 注意：Loon 插件的 [MITM] 默认就是追加，不需要 %APPEND%（那是 Surge 的写法）。
+hostname = *.fqnovel.com, *.snssdk.com, *.zijieapi.com
